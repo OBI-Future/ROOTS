@@ -1,0 +1,38 @@
+cff-version: 1.2.0
+message: "If you use ROOTS in your research, please cite this software and the associated preprint."
+title: ROOTS
+type: software
+authors:
+  - family-names: Li
+    given-names: Ziqi
+version: 0.1.0
+repository-code: "https://github.com/OBI-Future/ROOTS"
+url: "https://github.com/OBI-Future/ROOTS"
+license: MIT
+abstract: >-
+  Research software for superclass generation, corpus construction, and
+  single-image oracle-bone character recognition.
+keywords:
+  - oracle-bone-script
+  - image-classification
+  - hierarchical-clustering
+  - vision-language-model
+preferred-citation:
+  type: article
+  title: "ROOTS: Recognizing Oracle Bone Inscriptions via an Organized Tree Structure"
+  authors:
+    - family-names: Li
+      given-names: Ziqi
+    - family-names: Chen
+      given-names: Zijian
+    - family-names: Yang
+      given-names: Ziyi
+    - family-names: Liu
+      given-names: Zhiji
+    - family-names: Zhai
+      given-names: Guangtao
+    - family-names: Chen
+      given-names: Tingzhu
+  year: 2026
+  doi: "10.21203/rs.3.rs-9733608/v1"
+  url: "https://doi.org/10.21203/rs.3.rs-9733608/v1"

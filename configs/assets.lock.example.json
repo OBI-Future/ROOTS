@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "release_id": "TODO(RELEASE): use one immutable release identifier",
+  "assets": {
+    "superclass": {
+      "repo_id": "TODO(RELEASE): organization/roots-superclass-generator",
+      "repo_type": "model",
+      "revision": "TODO(RELEASE): 40-character commit SHA",
+      "destination": "weights/superclass"
+    },
+    "visual": {
+      "repo_id": "TODO(RELEASE): organization/roots-visual-1771",
+      "repo_type": "model",
+      "revision": "TODO(RELEASE): 40-character commit SHA",
+      "destination": "weights/inference/visual"
+    },
+    "vl": {
+      "repo_id": "TODO(RELEASE): organization/roots-vl-qwen3vl",
+      "repo_type": "model",
+      "revision": "TODO(RELEASE): 40-character commit SHA",
+      "destination": "weights/inference/vl"
+    },
+    "data": {
+      "repo_id": "TODO(RELEASE): organization/roots-data",
+      "repo_type": "dataset",
+      "revision": "TODO(RELEASE): 40-character commit SHA",
+      "destination": "data"
+    }
+  }
+}

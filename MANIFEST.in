@@ -1,0 +1,13 @@
+include README.md
+include LICENSE
+include CITATION.cff
+include SECURITY.md
+include THIRD_PARTY.md
+include roots/py.typed
+recursive-include roots/resources *.yaml
+prune data
+prune weights
+global-exclude *.py[cod]
+global-exclude *.pth
+global-exclude *.pt
+global-exclude *.safetensors

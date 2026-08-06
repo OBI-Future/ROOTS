@@ -1,0 +1,55 @@
+# Python and build outputs
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+.venv/
+venv/
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Runtime outputs
+outputs/
+logs/
+*.log
+
+# Model weights are distributed through reviewed Hugging Face model repos.
+weights/**
+!weights/README.md
+!weights/**/
+!weights/**/.gitkeep
+
+# User data, runtime corpus, and generated artifacts are distributed separately.
+data/dataset/**
+data/descriptions/**
+data/runtime/**
+data/generated/**
+!data/README.md
+!data/**/
+!data/**/.gitkeep
+
+# Prevent common training artifacts from entering the source repository anywhere.
+**/checkpoints/
+**/runs/
+**/wandb/
+**/events.out.tfevents.*
+*.ckpt
+*.pth
+*.pt
+*.safetensors
+*.npz
+*.npy
+*.zip
+*.tar
+*.tar.gz

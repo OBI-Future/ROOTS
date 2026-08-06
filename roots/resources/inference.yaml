@@ -1,0 +1,19 @@
+runtime:
+  device: "cuda:0"
+
+assets:
+  visual_checkpoint: "weights/inference/visual/model.safetensors"
+  vl_checkpoint: "weights/inference/vl"
+  corpus_dir: "data/runtime/corpus"
+
+visual:
+  num_classes: 1771
+  top_k: 5
+  image_size: 224
+  dropout: 0.5
+  mean: [0.485, 0.456, 0.406]
+  std: [0.229, 0.224, 0.225]
+
+vl:
+  max_new_tokens: 16
+  num_beams: 1
