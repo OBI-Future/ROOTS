@@ -176,6 +176,8 @@ def build_runtime_corpus(
         "source_mapping": mapping_source.name,
         "source_mapping_sha256": mapping_sha256,
         "source_ids": [f"mapping-sha256:{mapping_sha256}"],
+        "coverage_mode": "full",
+        "corpus_entry_count": len(class_names),
         "superclass_count": len(mapping_data["superclass_info"]),
         "class_count": len(mapping_data["mapping"]),
         "unique_class_count": len(class_names),

@@ -127,6 +127,10 @@ labels.json 保存 schema_version、有序 class_names 和 ordering_sha256，并
 
 这是推理时加载的已安装 corpus。它必须与视觉权重和标签清单属于同一发布版本。不要在运行目录中混放多个版本。
 
+固定测试集合可以安装精简 corpus，但 `labels.json` 仍必须保存视觉模型的完整类别顺序。子集 `corpus_manifest.json` 必须明确声明 `coverage_mode: subset`、实际 `corpus_entry_count`、`visual_checkpoint_sha256`，以及包含 `split`、`sample_count` 和 `samples_manifest_sha256` 的 `sample_scope`。可选的 `coverage_labels_sha256` 按排序后的实际 corpus 类别逐行 UTF-8 编码并保留末尾换行计算。加载器会核对实际 checkpoint 哈希、条目数量和可选类别摘要，并拒绝 labels 中不存在的 corpus 类别。
+
+子集只能用于它所绑定的测试样本清单；它不保证覆盖其他图片的视觉 Top-K。任一实际 Top-K 描述缺失都会使本地推理立即失败。完整数据集或任意输入推理必须安装完整 corpus。
+
 安装前应运行：
 
     ./scripts/generate_superclasses.sh validate-corpus --mapping data/generated/superclasses/superclass_mapping.json --corpus data/generated/corpus

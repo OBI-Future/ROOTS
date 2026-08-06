@@ -24,7 +24,9 @@ def main() -> None:
     args = parser.parse_args()
     config = load_config(args.config)
     corpus = ROOTSCorpusRetriever(
-        config.assets.corpus_dir, expected_classes=config.visual.num_classes
+        config.assets.corpus_dir,
+        expected_classes=config.visual.num_classes,
+        visual_checkpoint=config.assets.visual_checkpoint,
     )
     if not config.assets.visual_checkpoint.is_file():
         raise FileNotFoundError(config.assets.visual_checkpoint)
@@ -64,6 +66,8 @@ def main() -> None:
             f"trust_remote_code is disabled: {custom_code}"
         )
     print(f"corpus_classes={len(corpus.class_names)}")
+    print(f"corpus_entries={corpus.corpus_entry_count}")
+    print(f"corpus_coverage_mode={corpus.coverage_mode}")
     print(f"labels_sha256={corpus.labels_sha256}")
     print(f"visual_tensors={len(visual_state)}")
     print(f"visual_weight={config.assets.visual_checkpoint.name}")

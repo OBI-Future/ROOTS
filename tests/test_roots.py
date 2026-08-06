@@ -66,6 +66,27 @@ class LocalCLITests(unittest.TestCase):
 
 
 class LocalPipelineTests(unittest.TestCase):
+    def test_pipeline_binds_corpus_to_visual_checkpoint(self) -> None:
+        config = MagicMock()
+        config.assets.corpus_dir = Path("corpus")
+        config.assets.visual_checkpoint = Path("visual.safetensors")
+        config.visual.num_classes = 1771
+        config.device = "cpu"
+        corpus = MagicMock()
+        corpus.class_names = ("甲",)
+
+        with (
+            patch("roots.pipeline.ROOTSCorpusRetriever", return_value=corpus) as retriever,
+            patch("roots.pipeline.ROOTSVisualCoarseClassifier"),
+        ):
+            ROOTSPipeline(config, load_vl=False)
+
+        retriever.assert_called_once_with(
+            config.assets.corpus_dir,
+            expected_classes=1771,
+            visual_checkpoint=config.assets.visual_checkpoint,
+        )
+
     def test_missing_local_image_is_rejected(self) -> None:
         pipeline = object.__new__(ROOTSPipeline)
         with self.assertRaisesRegex(FileNotFoundError, "Input image not found"):
@@ -99,6 +120,54 @@ class ConfigTests(unittest.TestCase):
 
 
 class CorpusTests(unittest.TestCase):
+    @staticmethod
+    def _write_labels(root: Path, class_names: list[str]) -> str:
+        digest = hashlib.sha256(
+            ("\n".join(class_names) + "\n").encode("utf-8")
+        ).hexdigest()
+        (root / "labels.json").write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "class_count": len(class_names),
+                    "class_names": class_names,
+                    "ordering_sha256": digest,
+                },
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+        return digest
+
+    @staticmethod
+    def _write_subset_manifest(
+        root: Path,
+        checkpoint: Path,
+        corpus_entries: list[str],
+        **overrides: object,
+    ) -> dict[str, object]:
+        checkpoint_sha256 = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+        coverage_sha256 = hashlib.sha256(
+            ("\n".join(sorted(corpus_entries)) + "\n").encode("utf-8")
+        ).hexdigest()
+        manifest: dict[str, object] = {
+            "schema_version": 1,
+            "coverage_mode": "subset",
+            "corpus_entry_count": len(corpus_entries),
+            "visual_checkpoint_sha256": checkpoint_sha256,
+            "sample_scope": {
+                "split": "test",
+                "sample_count": 100,
+                "samples_manifest_sha256": "1" * 64,
+            },
+            "coverage_labels_sha256": coverage_sha256,
+        }
+        manifest.update(overrides)
+        (root / "corpus_manifest.json").write_text(
+            json.dumps(manifest, ensure_ascii=False), encoding="utf-8"
+        )
+        return manifest
+
     @unittest.skipUnless(PRIVATE_CORPUS_AVAILABLE, "private corpus is not installed")
     def test_complete_unique_mapping(self) -> None:
         corpus = ROOTSCorpusRetriever(PROJECT_DIR / "assets" / "corpus")
@@ -148,6 +217,198 @@ class CorpusTests(unittest.TestCase):
             corpus = ROOTSCorpusRetriever(root, expected_classes=2)
             self.assertEqual(corpus.class_names, ("乙", "甲"))
             self.assertEqual(corpus.labels_sha256, digest)
+
+    def test_declared_subset_preserves_full_label_order(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            checkpoint = root / "visual.safetensors"
+            checkpoint.write_bytes(b"visual checkpoint fixture")
+            (root / "roots_corpus_group_000.txt").write_text(
+                "甲:描述一\n丙:描述三\n", encoding="utf-8"
+            )
+            self._write_labels(root, ["乙", "甲", "丙"])
+            self._write_subset_manifest(root, checkpoint, ["甲", "丙"])
+
+            corpus = ROOTSCorpusRetriever(
+                root,
+                expected_classes=3,
+                visual_checkpoint=checkpoint,
+            )
+
+            self.assertEqual(corpus.coverage_mode, "subset")
+            self.assertEqual(corpus.corpus_entry_count, 2)
+            self.assertEqual(corpus.class_names, ("乙", "甲", "丙"))
+            self.assertEqual(corpus.get("甲").description, "描述一")
+            self.assertIn("丙:描述三", corpus.build_prompt(["甲", "丙"]))
+
+    def test_partial_corpus_without_explicit_subset_manifest_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "roots_corpus_group_000.txt").write_text(
+                "甲:描述一\n", encoding="utf-8"
+            )
+            self._write_labels(root, ["甲", "乙"])
+
+            with self.assertRaisesRegex(
+                ValueError, "allowed only when corpus_manifest.json"
+            ):
+                ROOTSCorpusRetriever(root, expected_classes=2)
+
+    def test_subset_manifest_requires_all_binding_fields(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            checkpoint = root / "visual.safetensors"
+            checkpoint.write_bytes(b"visual checkpoint fixture")
+            (root / "roots_corpus_group_000.txt").write_text(
+                "甲:描述一\n", encoding="utf-8"
+            )
+            self._write_labels(root, ["甲", "乙"])
+            complete = self._write_subset_manifest(root, checkpoint, ["甲"])
+
+            for missing_field in (
+                "corpus_entry_count",
+                "visual_checkpoint_sha256",
+                "sample_scope",
+            ):
+                with self.subTest(missing_field=missing_field):
+                    manifest = dict(complete)
+                    manifest.pop(missing_field)
+                    (root / "corpus_manifest.json").write_text(
+                        json.dumps(manifest, ensure_ascii=False), encoding="utf-8"
+                    )
+                    with self.assertRaises(ValueError):
+                        ROOTSCorpusRetriever(
+                            root,
+                            expected_classes=2,
+                            visual_checkpoint=checkpoint,
+                        )
+
+    def test_subset_manifest_is_bound_to_actual_checkpoint(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            checkpoint = root / "visual.safetensors"
+            checkpoint.write_bytes(b"actual visual checkpoint")
+            (root / "roots_corpus_group_000.txt").write_text(
+                "甲:描述一\n", encoding="utf-8"
+            )
+            self._write_labels(root, ["甲", "乙"])
+            self._write_subset_manifest(
+                root,
+                checkpoint,
+                ["甲"],
+                visual_checkpoint_sha256="0" * 64,
+            )
+
+            with self.assertRaisesRegex(ValueError, "checkpoint hash mismatch"):
+                ROOTSCorpusRetriever(
+                    root,
+                    expected_classes=2,
+                    visual_checkpoint=checkpoint,
+                )
+
+    def test_subset_manifest_validates_sample_scope_fields(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            checkpoint = root / "visual.safetensors"
+            checkpoint.write_bytes(b"visual checkpoint fixture")
+            (root / "roots_corpus_group_000.txt").write_text(
+                "甲:描述一\n", encoding="utf-8"
+            )
+            self._write_labels(root, ["甲", "乙"])
+            complete = self._write_subset_manifest(root, checkpoint, ["甲"])
+
+            invalid_scopes = (
+                {"sample_count": 100, "samples_manifest_sha256": "1" * 64},
+                {"split": "test", "samples_manifest_sha256": "1" * 64},
+                {"split": "test", "sample_count": 100},
+            )
+            for sample_scope in invalid_scopes:
+                with self.subTest(sample_scope=sample_scope):
+                    manifest = dict(complete)
+                    manifest["sample_scope"] = sample_scope
+                    (root / "corpus_manifest.json").write_text(
+                        json.dumps(manifest, ensure_ascii=False), encoding="utf-8"
+                    )
+                    with self.assertRaises(ValueError):
+                        ROOTSCorpusRetriever(
+                            root,
+                            expected_classes=2,
+                            visual_checkpoint=checkpoint,
+                        )
+
+    def test_subset_rejects_unknown_corpus_label(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            checkpoint = root / "visual.safetensors"
+            checkpoint.write_bytes(b"visual checkpoint fixture")
+            (root / "roots_corpus_group_000.txt").write_text(
+                "甲:描述一\n丁:未知标签\n", encoding="utf-8"
+            )
+            self._write_labels(root, ["甲", "乙", "丙"])
+            self._write_subset_manifest(root, checkpoint, ["甲", "丁"])
+
+            with self.assertRaisesRegex(ValueError, "absent from labels.json"):
+                ROOTSCorpusRetriever(
+                    root,
+                    expected_classes=3,
+                    visual_checkpoint=checkpoint,
+                )
+
+    def test_subset_rejects_wrong_entry_and_coverage_counts(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            checkpoint = root / "visual.safetensors"
+            checkpoint.write_bytes(b"visual checkpoint fixture")
+            (root / "roots_corpus_group_000.txt").write_text(
+                "甲:描述一\n", encoding="utf-8"
+            )
+            self._write_labels(root, ["甲", "乙"])
+            manifest = self._write_subset_manifest(
+                root,
+                checkpoint,
+                ["甲"],
+                corpus_entry_count=2,
+            )
+
+            with self.assertRaisesRegex(ValueError, "entry count mismatch"):
+                ROOTSCorpusRetriever(
+                    root,
+                    expected_classes=2,
+                    visual_checkpoint=checkpoint,
+                )
+
+            manifest["corpus_entry_count"] = 1
+            manifest["coverage_labels_sha256"] = "0" * 64
+            (root / "corpus_manifest.json").write_text(
+                json.dumps(manifest, ensure_ascii=False), encoding="utf-8"
+            )
+            with self.assertRaisesRegex(ValueError, "coverage label hash mismatch"):
+                ROOTSCorpusRetriever(
+                    root,
+                    expected_classes=2,
+                    visual_checkpoint=checkpoint,
+                )
+
+    def test_missing_actual_top_k_class_fails_get_and_prompt(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            checkpoint = root / "visual.safetensors"
+            checkpoint.write_bytes(b"visual checkpoint fixture")
+            (root / "roots_corpus_group_000.txt").write_text(
+                "甲:描述一\n", encoding="utf-8"
+            )
+            self._write_labels(root, ["甲", "乙"])
+            self._write_subset_manifest(root, checkpoint, ["甲"])
+            corpus = ROOTSCorpusRetriever(
+                root,
+                expected_classes=2,
+                visual_checkpoint=checkpoint,
+            )
+
+            with self.assertRaisesRegex(KeyError, "required visual Top-K class"):
+                corpus.get("乙")
+            with self.assertRaisesRegex(KeyError, "required visual Top-K classes"):
+                corpus.build_prompt(["甲", "乙"])
 
     def test_invalid_label_hash_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -224,6 +485,8 @@ class SuperclassGenerationTests(unittest.TestCase):
             self.assertEqual(mapping["statistics"]["total_fine_classes"], 4)
             self.assertEqual(manifest["class_count"], 4)
             self.assertEqual(manifest["unique_class_count"], 4)
+            self.assertEqual(manifest["coverage_mode"], "full")
+            self.assertEqual(manifest["corpus_entry_count"], 4)
             self.assertEqual(len(manifest["aggregate_sha256"]), 64)
             self.assertEqual(
                 len(manifest["files"]),

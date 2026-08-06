@@ -28,6 +28,7 @@ class ROOTSPipeline:
         self.corpus = ROOTSCorpusRetriever(
             config.assets.corpus_dir,
             expected_classes=config.visual.num_classes,
+            visual_checkpoint=config.assets.visual_checkpoint,
         )
         self.visual = ROOTSVisualCoarseClassifier(
             config.assets.visual_checkpoint,

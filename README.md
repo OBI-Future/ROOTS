@@ -196,6 +196,28 @@ HOG 仅用于公开的流程验证和基线实验，不能代替 deep 特征复�
 
 生成器会同时写出 labels.json，其中包含有序 class_names 和 ordering_sha256；安装命令会把它与 corpus_manifest.json 一并复制到运行目录。推理必须使用视觉权重训练时的同一标签顺序。
 
+### 仅为固定测试样本安装精简 corpus
+
+视觉分类器仍输出 1771 类，因此 `labels.json` 必须保留完整的 1771 个类别及其原始顺序，不能随 corpus 一起裁剪。对于一个固定、已审计的测试样本集合，可以只保留这些样本实际视觉 Top-K 候选所需的 corpus 行。当前 100 样本发布候选的 Top-5 并集为 438 类；最终数量必须根据最终样本清单和同一视觉权重重新计算，不能手工猜测。
+
+精简 corpus 默认关闭。只有 `corpus_manifest.json` 使用 schema 1 并明确提供以下字段时，本地加载器才接受标签全集与 corpus 子集不相等：
+
+```yaml
+schema_version: 1
+coverage_mode: subset
+corpus_entry_count: 438
+visual_checkpoint_sha256: <实际视觉模型文件的 64 位小写 SHA-256>
+sample_scope:
+  split: test
+  sample_count: 100
+  samples_manifest_sha256: <samples.jsonl 的 64 位小写 SHA-256>
+coverage_labels_sha256: <可选；排序后的 corpus 类别逐行 UTF-8 编码并保留末尾换行的 SHA-256>
+```
+
+加载器会计算实际视觉 checkpoint 的 SHA-256，精确核对 `corpus_entry_count`，并拒绝任何不在完整 `labels.json` 中的 corpus 标签。`coverage_labels_sha256` 存在时也会与实际子集标签核对。`samples_manifest_sha256` 用于声明样本范围；发布者还必须通过下载清单或仓库 checksums 核对实际 `samples.jsonl` 文件。
+
+这种精简资产只保证服务 manifest 声明的样本范围，不是通用 corpus。若任一新图片的实际 Top-K 类别不在子集中，`get`、prompt 构造和 pipeline 都会明确失败，而不会静默省略描述或让 VL 模型在不完整候选上继续推理。通用本地推理应使用 `coverage_mode: full` 的完整 corpus；生成器默认生成完整模式。
+
 ## 获取模型资产
 
 本仓库不包含模型权重或数据资产。下载流程使用经过审查的 lockfile，分别固定 superclass、visual、VL 和 data 仓库的 40 字符 Hugging Face commit SHA。
