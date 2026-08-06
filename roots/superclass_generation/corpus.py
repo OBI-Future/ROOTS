@@ -13,6 +13,16 @@ CORPUS_PATTERN = "roots_corpus_group_*.txt"
 LABELS_FILENAME = "labels.json"
 
 
+def _sha256_file(path: Path) -> str:
+    """Return the SHA-256 digest of one release artifact."""
+
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 def load_mapping(path: str | Path) -> dict:
     """Load a mapping JSON document and validate its class assignments."""
 
@@ -95,7 +105,8 @@ def build_runtime_corpus(
     labels.json and corpus_manifest.json, then returns the manifest.
     """
 
-    mapping_data = load_mapping(mapping_path)
+    mapping_source = Path(mapping_path).expanduser().resolve()
+    mapping_data = load_mapping(mapping_source)
     descriptions = _load_descriptions(descriptions_path)
     output = Path(output_dir).expanduser().resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -128,6 +139,7 @@ def build_runtime_corpus(
     canonical_labels = ("\n".join(class_names) + "\n").encode("utf-8")
     labels = {
         "schema_version": 1,
+        "class_count": len(class_names),
         "class_names": class_names,
         "ordering_sha256": hashlib.sha256(canonical_labels).hexdigest(),
     }
@@ -136,23 +148,53 @@ def build_runtime_corpus(
         encoding="utf-8",
     )
 
+    corpus_files = sorted(output.glob(CORPUS_PATTERN), key=lambda path: path.name)
+    file_records = []
+    for path in corpus_files:
+        record_count = sum(
+            bool(line.strip())
+            for line in path.read_text(encoding="utf-8").splitlines()
+        )
+        file_records.append(
+            {
+                "relative_path": path.name,
+                "size_bytes": path.stat().st_size,
+                "sha256": _sha256_file(path),
+                "record_count": record_count,
+            }
+        )
+    aggregate_input = "".join(
+        f"{record['sha256']}  {record['relative_path']}\n" for record in file_records
+    ).encode("utf-8")
+    aggregate_sha256 = hashlib.sha256(aggregate_input).hexdigest()
+    mapping_sha256 = _sha256_file(mapping_source)
     manifest = {
         "schema_version": 1,
+        "corpus_version": f"sha256-{aggregate_sha256[:16]}",
         # A basename is sufficient provenance without leaking the build host.
         # 仅记录文件名，避免泄露构建主机绝对路径。
-        "source_mapping": Path(mapping_path).name,
+        "source_mapping": mapping_source.name,
+        "source_mapping_sha256": mapping_sha256,
+        "source_ids": [f"mapping-sha256:{mapping_sha256}"],
         "superclass_count": len(mapping_data["superclass_info"]),
         "class_count": len(mapping_data["mapping"]),
+        "unique_class_count": len(class_names),
         "custom_description_count": used_custom,
         "mapping_description_count": len(mapping_data["mapping"]) - used_custom,
         "corpus_pattern": CORPUS_PATTERN,
         "labels_file": LABELS_FILENAME,
-        "labels_ordering_sha256": labels["ordering_sha256"],
+        "ordered_labels_sha256": labels["ordering_sha256"],
+        "aggregate_sha256": aggregate_sha256,
+        "aggregate_algorithm": (
+            "sha256(UTF-8 concatenation of '<file_sha256>  <relative_path>\\n' "
+            "for files sorted by relative_path)"
+        ),
+        "files": file_records,
     }
     (output / "corpus_manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
-    validate_runtime_corpus(output, mapping_path)
+    validate_runtime_corpus(output, mapping_source)
     return manifest
 
 

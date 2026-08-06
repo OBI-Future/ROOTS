@@ -20,9 +20,7 @@ from roots.corpus_retriever import ROOTSCorpusRetriever  # noqa: E402
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument(
-        "--config", default=str(PROJECT_DIR / "configs" / "inference.yaml")
-    )
+    parser.add_argument("--config", default=str(PROJECT_DIR / "configs" / "inference.yaml"))
     args = parser.parse_args()
     config = load_config(args.config)
     corpus = ROOTSCorpusRetriever(
@@ -41,14 +39,18 @@ def main() -> None:
     if visual_head is None or int(visual_head.shape[0]) != config.visual.num_classes:
         raise RuntimeError("ROOTS-visual-粗分类器 output dimension is incompatible")
     required_vl_files = {
+        "added_tokens.json",
         "chat_template.jinja",
         "config.json",
         "generation_config.json",
+        "merges.txt",
         "model.safetensors",
         "preprocessor_config.json",
         "special_tokens_map.json",
         "tokenizer.json",
         "tokenizer_config.json",
+        "video_preprocessor_config.json",
+        "vocab.json",
     }
     missing = sorted(
         name for name in required_vl_files if not (config.assets.vl_checkpoint / name).is_file()

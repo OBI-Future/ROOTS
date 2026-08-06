@@ -223,7 +223,16 @@ class SuperclassGenerationTests(unittest.TestCase):
             self.assertEqual(metadata["class_count"], 4)
             self.assertEqual(mapping["statistics"]["total_fine_classes"], 4)
             self.assertEqual(manifest["class_count"], 4)
+            self.assertEqual(manifest["unique_class_count"], 4)
+            self.assertEqual(len(manifest["aggregate_sha256"]), 64)
+            self.assertEqual(
+                len(manifest["files"]),
+                mapping["statistics"]["total_superclasses"],
+            )
             self.assertEqual(validation["status"], "ok")
+            labels = json.loads((corpus_dir / "labels.json").read_text(encoding="utf-8"))
+            self.assertEqual(labels["schema_version"], 1)
+            self.assertEqual(labels["class_count"], 4)
             self.assertEqual(
                 len(list(corpus_dir.glob("roots_corpus_group_*.txt"))),
                 mapping["statistics"]["total_superclasses"],
