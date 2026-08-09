@@ -26,7 +26,6 @@ logs/
 
 # Model weights are distributed through reviewed Hugging Face model repos.
 weights/**
-!weights/README.md
 !weights/**/
 !weights/**/.gitkeep
 
@@ -35,7 +34,6 @@ data/dataset/**
 data/descriptions/**
 data/runtime/**
 data/generated/**
-!data/README.md
 !data/**/
 !data/**/.gitkeep
 

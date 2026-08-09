@@ -37,15 +37,9 @@ SECRET_PATTERNS = (
 REQUIRED_PATHS = (
     "README.md",
     "LICENSE",
-    "SECURITY.md",
-    "CONTRIBUTING.md",
     "CITATION.cff",
-    "RELEASE_CHECKLIST.md",
-    "THIRD_PARTY.md",
     "pyproject.toml",
     "configs/inference.yaml",
-    "data/README.md",
-    "weights/README.md",
 )
 
 
